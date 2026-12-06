@@ -1,0 +1,91 @@
+---
+import { getCollection } from "astro:content";
+import Base from "../layouts/Base.astro";
+import Scene from "../components/Scene.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+
+// TODO: put your real links here
+const EMAIL = "you@example.com";
+const GITHUB = "https://github.com/your-username";
+
+const projects = (await getCollection("projects")).sort((a, b) => a.data.order - b.data.order);
+const blurb: Record<string, string> = {
+  "folio-ledger": "an accounting app that doesn't scare beginners",
+  qsee: "a community map of Quezon City's best spots",
+  nibbler: "a book site with its own little planet",
+  "campus-bites": "the UI for a campus food marketplace",
+  "uphsd-sims": "a student information system, back in Grade 12",
+};
+
+const tools = [
+  { group: "Design", items: ["UI/UX design", "Color and type systems"] },
+  { group: "Web", items: ["HTML", "CSS", "JavaScript", "React", "Astro", "PHP", "MySQL"] },
+  { group: "Apps", items: ["Java Swing", "Kotlin", "Jetpack Compose"] },
+];
+---
+
+<Base title="About · shan's portfolio!">
+  <Scene />
+  <main class="detail">
+    <div class="library-sky"></div>
+    <SiteHeader active="about" />
+    <div class="detail-inner about">
+
+      <header class="about-head">
+        <img class="monogram" src="/me.webp" alt="A doodle of Shan with glasses and pigtails" width="120" height="120" />
+        <div>
+          <h1>Hi, I'm Shan</h1>
+          <p class="about-lead">
+            I'm a computer science student at CIIT in Quezon City. I design and build web and desktop apps,
+            and I care most about making them clear, friendly and a little bit fun to use.
+          </p>
+        </div>
+      </header>
+
+      <section class="about-row">
+        <h2>What I make</h2>
+        <ul class="made">
+          {projects.map((p) => (
+            <li>
+              <a href={`/projects/${p.id}`}>{p.data.title}</a>
+              <span>{blurb[p.id] ?? p.data.summary}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section class="about-row">
+        <h2>Tools</h2>
+        <div class="tools">
+          {tools.map((t) => (
+            <div class="tool-group">
+              <span class="tool-label">{t.group}</span>
+              <div class="chips">{t.items.map((i) => <span class="chip">{i}</span>)}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section class="about-row">
+        <h2>Off the clock</h2>
+        <p>
+          When I'm not in class, I work in a BPO, helping customers sort out their problems. It's a daily
+          reminder of why I care about software that explains itself.
+        </p>
+      </section>
+
+      <section class="about-row">
+        <h2>Say hi</h2>
+        <div class="about-actions">
+          <a class="btn btn-primary" href={`mailto:${EMAIL}`}>Email me</a>
+          <a class="btn btn-secondary" href={GITHUB} target="_blank" rel="noopener">GitHub</a>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script>
+    addEventListener("keydown", (e) => {
+      if (e.key === "Escape") location.href = "/?view=home";
+    });
+  </script>
+</Base>

@@ -1,0 +1,20 @@
+---
+// Same header as the home screen, for the project and about pages.
+interface Props {
+  active?: "home" | "projects" | "about";
+}
+const { active } = Astro.props;
+---
+
+<header class="site-header on-library">
+  <a class="brand" href="/?view=home" aria-label="Shan, home">
+    <img class="brand-mark" src="/me-small.webp" alt="" width="32" height="32" />
+    <span class="brand-name">Shan</span>
+  </a>
+  <nav class="site-links" aria-label="Main">
+    <a href="/?view=home" class={active === "home" ? "active" : ""}>Home</a>
+    <a href="/?view=projects" class={active === "projects" ? "active" : ""}>Projects</a>
+    <a href="/about" class={active === "about" ? "active" : ""}>About</a>
+    <a href="mailto:you@example.com">Contact</a>
+  </nav>
+</header>

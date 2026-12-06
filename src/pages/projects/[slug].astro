@@ -1,0 +1,117 @@
+---
+import { getCollection, render } from "astro:content";
+import Base from "../../layouts/Base.astro";
+import Scene from "../../components/Scene.astro";
+import SiteHeader from "../../components/SiteHeader.astro";
+
+export async function getStaticPaths() {
+  const projects = (await getCollection("projects")).sort((a, b) => a.data.order - b.data.order);
+  return projects.map((p, idx) => ({
+    params: { slug: p.id },
+    props: {
+      project: p,
+      prev: projects[(idx - 1 + projects.length) % projects.length],
+      next: projects[(idx + 1) % projects.length],
+      pos: idx + 1,
+      total: projects.length,
+    },
+  }));
+}
+
+const { project, prev, next, pos, total } = Astro.props;
+const { Content } = await render(project);
+const d = project.data;
+---
+
+<Base title={`${d.title} · shan's portfolio!`}>
+  <Scene />
+  <main class="detail" data-prev={`/projects/${prev.id}`} data-next={`/projects/${next.id}`}>
+    <div class="library-sky"></div>
+    <SiteHeader active="projects" />
+    <div class="detail-inner">
+      <div class="detail-nav">
+        <a class="back" href={`/?view=projects&p=${project.id}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg> All projects</a>
+        <div class="step-nav">
+          <span class="step-hint">Use <kbd>←</kbd> <kbd>→</kbd> to switch</span>
+          <span class="step-count">{pos} of {total}</span>
+          <a class="btn btn-icon" href={`/projects/${prev.id}`} aria-label={`Previous project: ${prev.data.title}`} title={prev.data.title}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+          </a>
+          <a class="btn btn-icon" href={`/projects/${next.id}`} aria-label={`Next project: ${next.data.title}`} title={next.data.title}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+          </a>
+        </div>
+      </div>
+      <h1 style="margin-top:32px">{d.title} <small>{d.version}</small></h1>
+      <p class="detail-summary">{d.summary}</p>
+      <div class="chips">
+        {d.role && <span class="chip">{d.role}</span>}
+        {d.stack.map((s) => <span class="chip">{s}</span>)}
+        {d.links.live && <a class="chip" href={d.links.live} target="_blank" rel="noopener">Visit live site ↗</a>}
+        {d.links.repo && <a class="chip" href={d.links.repo} target="_blank" rel="noopener">Source code ↗</a>}
+      </div>
+      <img class="detail-cover" src={d.cover} alt={`${d.title} screenshot`} />
+      <article class="prose">
+        <Content />
+      </article>
+      {d.gallery.length > 0 && (
+        <section class="gallery">
+          {d.gallery.map((g) => (
+            <figure>
+              <img src={g.src} alt={g.caption} loading="lazy" />
+              <figcaption>{g.caption}</figcaption>
+            </figure>
+          ))}
+        </section>
+      )}
+
+      <nav class="next-project" aria-label="Next project">
+        <a href={`/projects/${next.id}`}>
+          <img src={next.data.cover} alt="" loading="lazy" />
+          <span class="next-text">
+            <span class="next-label">Next project · {pos === total ? 1 : pos + 1} of {total}</span>
+            <span class="next-title">{next.data.title}</span>
+          </span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+        </a>
+      </nav>
+    </div>
+  </main>
+
+  <script>
+    const main = document.querySelector<HTMLElement>(".detail")!;
+    const go = (to: string | undefined) => to && (location.href = to);
+
+    // ← → switch projects, Esc goes back to the library
+    addEventListener("keydown", (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "ArrowLeft") go(main.dataset.prev);
+      else if (e.key === "ArrowRight") go(main.dataset.next);
+      else if (e.key === "Escape") go("/?view=projects");
+    });
+
+    // On phones, a clear sideways swipe switches projects too
+    let x0 = 0, y0 = 0;
+    main.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    main.addEventListener("touchend", (e) => {
+      const dx = e.changedTouches[0].clientX - x0;
+      const dy = e.changedTouches[0].clientY - y0;
+      if (Math.abs(dx) > 80 && Math.abs(dy) < 50) go(dx < 0 ? main.dataset.next : main.dataset.prev);
+    }, { passive: true });
+
+    // Controller: D-pad left/right to switch, B to go back
+    let prevPad: boolean[] = [];
+    const poll = () => {
+      const pad = navigator.getGamepads?.().find(Boolean);
+      if (pad) {
+        const hit = (n: number) => !!pad.buttons[n]?.pressed && !prevPad[n];
+        if (hit(14)) go(main.dataset.prev);
+        if (hit(15)) go(main.dataset.next);
+        if (hit(1)) go("/?view=projects");
+        prevPad = pad.buttons.map((b) => b.pressed);
+      }
+      requestAnimationFrame(poll);
+    };
+    requestAnimationFrame(poll);
+  </script>
+</Base>

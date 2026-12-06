@@ -1,0 +1,23 @@
+---
+import { getCollection } from "astro:content";
+import Base from "../layouts/Base.astro";
+import Scene from "../components/Scene.astro";
+import Portfolio from "../components/Portfolio.tsx";
+
+const projects = (await getCollection("projects")).sort((a, b) => a.data.order - b.data.order);
+
+const games = projects.map((p) => ({
+  slug: p.id,
+  title: p.data.title,
+  version: p.data.version,
+  summary: p.data.summary,
+  cover: p.data.cover,
+  stack: p.data.stack,
+  role: p.data.role,
+}));
+---
+
+<Base>
+  <Scene />
+  <Portfolio client:load games={games} />
+</Base>
