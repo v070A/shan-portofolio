@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, type Variants } from "motion/react";
 
 // Motion tokens: one UI curve, one exit curve, three durations (matches global.css)
 const EASE = [0.2, 0, 0, 1] as const;
 const EASE_EXIT = [0.3, 0, 1, 1] as const;
-const EASE_POP = [0.34, 1.3, 0.64, 1] as const; // the only overshoot, for the title and the slot badge
+const EASE_POP = [0.34, 1.3, 0.64, 1] as const; // the only overshoot, for the title
 const T = { quick: 0.16, std: 0.28, slow: 0.45 };
 
 // Library pieces enter top to bottom, 60ms apart (total stagger < 300ms)
@@ -36,8 +36,11 @@ const store = {
 export default function Portfolio({ games }: { games: Game[] }) {
   const [started, setStarted] = useState(false);
   const [i, setI] = useState(0);
-  const [step, setStep] = useState(220); // card width + gap, measured below
-  const firstCard = useRef<HTMLButtonElement>(null);
+  // The row is a native scroller that snaps to each card. The selected project is
+  // whichever card is centered, so what you see and what's selected always match.
+  const scroller = useRef<HTMLDivElement | null>(null);
+  const cards = useRef<(HTMLButtonElement | null)[]>([]);
+  const target = useRef<number | null>(null); // set while we're scrolling on purpose
 
   // Refs so the global listeners always see the latest values.
   const state = useRef({ started, i });
@@ -60,23 +63,57 @@ export default function Portfolio({ games }: { games: Game[] }) {
   useEffect(() => { store.set("lib:i", String(i)); }, [i]);
   useEffect(() => { store.set("lib:started", started ? "1" : "0"); }, [started]);
 
-  // Measure one card so the row slides exactly one card per step.
-  useLayoutEffect(() => {
-    const measure = () => {
-      const el = firstCard.current;
-      if (!el) return;
-      const gap = parseFloat(getComputedStyle(el.parentElement!).columnGap) || 0;
-      setStep(el.offsetWidth + gap);
-    };
-    measure();
-    addEventListener("resize", measure);
-    return () => removeEventListener("resize", measure);
-  }, [started]);
+  const centerOf = (idx: number) => {
+    const el = cards.current[idx], row = scroller.current;
+    return el && row ? el.offsetLeft + el.offsetWidth / 2 - row.clientWidth / 2 : 0;
+  };
+
+  // Scroll a card into the middle. Smooth for clicks and keys, instant when restoring.
+  const goTo = useCallback((idx: number, smooth = true) => {
+    const n = Math.max(0, Math.min(games.length - 1, idx));
+    const row = scroller.current;
+    setI(n);
+    if (!row) return;
+    target.current = n;
+    row.scrollTo({ left: centerOf(n), behavior: smooth ? "smooth" : "auto" });
+    window.clearTimeout((goTo as any).t);
+    (goTo as any).t = window.setTimeout(() => (target.current = null), smooth ? 600 : 50);
+  }, [games.length]);
+
+  // When the row appears, jump straight to the remembered project.
+  const attachRow = useCallback((node: HTMLDivElement | null) => {
+    scroller.current = node;
+    if (node) requestAnimationFrame(() => goTo(state.current.i, false));
+  }, [goTo]);
+
+  // While swiping or trackpad-scrolling, the centered card becomes the selected one.
+  const onRowScroll = () => {
+    const row = scroller.current;
+    if (!row || target.current !== null) return;
+    if ((onRowScroll as any).raf) return;
+    (onRowScroll as any).raf = requestAnimationFrame(() => {
+      (onRowScroll as any).raf = 0;
+      const mid = row.scrollLeft + row.clientWidth / 2;
+      let best = 0, bestDist = Infinity;
+      cards.current.forEach((el, idx) => {
+        if (!el) return;
+        const d = Math.abs(el.offsetLeft + el.offsetWidth / 2 - mid);
+        if (d < bestDist) { bestDist = d; best = idx; }
+      });
+      setI((p) => (p === best ? p : best));
+    });
+  };
+
+  // Keep the selected card centered if the window changes size.
+  useEffect(() => {
+    const onResize = () => goTo(state.current.i, false);
+    addEventListener("resize", onResize);
+    return () => removeEventListener("resize", onResize);
+  }, [goTo]);
 
   // ───── input: keyboard, wheel, touch, gamepad ─────
   useEffect(() => {
-    const move = (d: number) =>
-      setI((p) => Math.max(0, Math.min(games.length - 1, p + d)));
+    const move = (d: number) => goTo(state.current.i + d);
     const open = () => {
       location.href = `/projects/${games[state.current.i].slug}`;
     };
@@ -98,24 +135,29 @@ export default function Portfolio({ games }: { games: Game[] }) {
       else if (e.key === "Escape" || e.key === "Backspace") back();
     };
 
-    // One wheel "flick" = one card, so trackpads don't fly through everything.
+    // Sideways trackpad swipes scroll the row natively. A normal (vertical) mouse
+    // wheel flick moves one card, so it can't fly through everything.
     let wheelLock = false;
     const onWheel = (e: WheelEvent) => {
-      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+      if (state.current.started && sideways) return;
+      const d = sideways ? e.deltaX : e.deltaY;
       if (Math.abs(d) < 4 || wheelLock) return;
       wheelLock = true;
-      setTimeout(() => (wheelLock = false), 320);
+      setTimeout(() => (wheelLock = false), 380);
       if (!state.current.started) { if (d > 0) start(); return; }
       move(d > 0 ? 1 : -1);
     };
 
+    // On the landing screen, swiping up opens the projects. In the library,
+    // the row handles touch itself.
     let tx = 0, ty = 0;
     const onTouchStart = (e: TouchEvent) => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; };
     const onTouchEnd = (e: TouchEvent) => {
+      if (state.current.started) return;
       const dx = e.changedTouches[0].clientX - tx;
       const dy = e.changedTouches[0].clientY - ty;
-      if (!state.current.started) { if (dy < -40 || Math.abs(dx) > 40) start(); return; }
-      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) move(dx < 0 ? 1 : -1);
+      if (dy < -50 && Math.abs(dy) > Math.abs(dx)) start();
     };
 
     // Plug in an Xbox/PlayStation controller: D-pad or stick to browse, A to open, B to go back.
@@ -154,7 +196,7 @@ export default function Portfolio({ games }: { games: Game[] }) {
       removeEventListener("touchstart", onTouchStart);
       removeEventListener("touchend", onTouchEnd);
     };
-  }, [games]);
+  }, [games, goTo]);
 
   const g = games[i];
   const openCurrent = () => (location.href = `/projects/${g.slug}`);
@@ -245,9 +287,9 @@ export default function Portfolio({ games }: { games: Game[] }) {
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={g.slug}
-                initial={{ opacity: 0, y: 8 }}
+                initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0, transition: { duration: T.std, ease: EASE } }}
-                exit={{ opacity: 0, y: -4, transition: { duration: T.quick, ease: EASE_EXIT } }}
+                exit={{ opacity: 0, transition: { duration: 0.1, ease: EASE_EXIT } }}
               >
                 <h1>
                   {g.title}
@@ -262,43 +304,31 @@ export default function Portfolio({ games }: { games: Game[] }) {
           </motion.div>
 
           <motion.div className="row-viewport" variants={rise}>
-            <motion.div
-              className="row"
-              animate={{ x: -i * step }}
-              transition={{ duration: T.slow, ease: EASE }}
-            >
+            <div className="row" ref={attachRow} onScroll={onRowScroll}>
               {games.map((game, idx) => {
                 const active = idx === i;
                 return (
-                  <motion.button
+                  <button
                     key={game.slug}
-                    ref={idx === 0 ? firstCard : undefined}
+                    ref={(el) => { cards.current[idx] = el; }}
                     className={`card${active ? " active" : ""}`}
                     aria-label={active ? `Open ${game.title}` : `Show ${game.title}`}
-                    onClick={() => (active ? openCurrent() : setI(idx))}
-                    animate={{ scale: active ? 1.12 : 1 }}
-                    whileTap={{ scale: active ? 1.08 : 0.97 }}
-                    transition={{ duration: T.std, ease: EASE }}
+                    onClick={() => (active ? openCurrent() : goTo(idx))}
                   >
-                    <img src={game.cover} alt="" draggable={false} />
-                    {active && (
-                      <>
-                        <motion.span layoutId="ring" className="ring" transition={{ duration: T.std, ease: EASE }} />
-                        <span className="open-chip">
-                          View project
-                          <svg viewBox="0 0 24 24" aria-hidden><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-                        </span>
-                      </>
-                    )}
-                  </motion.button>
+                    <img src={game.cover} alt="" draggable={false} decoding="async" />
+                    <span className="open-chip" aria-hidden>
+                      View project
+                      <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+                    </span>
+                  </button>
                 );
               })}
-            </motion.div>
+            </div>
 
-            <button className="row-arrow prev" aria-label="Previous project" disabled={i === 0} onClick={() => setI((p) => Math.max(0, p - 1))}>
+            <button className="row-arrow prev" aria-label="Previous project" disabled={i === 0} onClick={() => goTo(i - 1)}>
               <svg viewBox="0 0 24 24" aria-hidden><path d="M15 6l-6 6 6 6" /></svg>
             </button>
-            <button className="row-arrow next" aria-label="Next project" disabled={i === games.length - 1} onClick={() => setI((p) => Math.min(games.length - 1, p + 1))}>
+            <button className="row-arrow next" aria-label="Next project" disabled={i === games.length - 1} onClick={() => goTo(i + 1)}>
               <svg viewBox="0 0 24 24" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
             </button>
           </motion.div>
@@ -316,7 +346,7 @@ export default function Portfolio({ games }: { games: Game[] }) {
                   aria-selected={idx === i}
                   aria-label={game.title}
                   className={idx === i ? "dot active" : "dot"}
-                  onClick={() => setI(idx)}
+                  onClick={() => goTo(idx)}
                 />
               ))}
               <span className="dots-count">{i + 1} of {games.length}</span>

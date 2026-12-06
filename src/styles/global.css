@@ -91,14 +91,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   font-family: var(--font-display); font-size: 21px; font-weight: 600; font-variation-settings: "SOFT" 100;
   color: var(--text-1); text-shadow: var(--lift);
 }
-.site-links { display: flex; align-items: center; gap: 28px; }
+.site-links { display: flex; align-items: center; gap: 4px; }
 .site-links a, .site-links button {
   font-size: 15px; color: var(--text-2); text-shadow: var(--lift);
-  padding: 8px 0 6px; border-bottom: 2px solid transparent;
-  transition: color var(--t-quick) var(--ease), border-color var(--t-quick) var(--ease);
+  padding: 8px 14px; border-radius: 20px;
+  transition: color var(--t-quick) var(--ease), background-color var(--t-quick) var(--ease);
 }
-.site-links a:hover, .site-links button:hover { color: var(--text-1); }
-.site-links .active { color: var(--text-1); border-bottom-color: var(--sun); }
+.site-links a:hover, .site-links button:hover { color: var(--text-1); background: rgba(255, 255, 255, 0.1); }
+.site-links .active { color: var(--text-1); background: rgba(255, 255, 255, 0.2); text-shadow: none; }
 
 /* ───────────── landing ───────────── */
 .landing {
@@ -170,7 +170,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 /* ───────────── library ───────────── */
 .library { position: fixed; inset: 0; z-index: 3; display: flex; flex-direction: column; padding-top: 72px; }
-.library-sky, .library-grass { position: absolute; left: 0; right: 0; pointer-events: none; }
+.library-sky, .library-grass { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 0; }
+/* content always above the tints, even when the phone layout reorders it */
+.library > .hero, .library > .row-viewport, .library > .hints { position: relative; z-index: 1; }
 .library-sky {
   top: 0; height: 64%;
   background: linear-gradient(180deg, rgba(10, 42, 85, 0.8) 0%, rgba(21, 79, 143, 0.5) 45%, rgba(21, 79, 143, 0) 100%);
@@ -186,23 +188,39 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .hero-summary { margin-top: 16px; max-width: 52ch; color: var(--text-1); font-size: clamp(16px, 1.25vw, 18px); line-height: 1.5; text-wrap: pretty; }
 .hero-stack { margin-top: 12px; font-family: var(--font-mono); font-size: 13px; color: var(--text-2); }
 
-.row-viewport { position: relative; flex: 1; display: flex; align-items: center; overflow: hidden; }
-.row { display: flex; gap: var(--gap); padding-left: calc(50% - var(--card-w) / 2); will-change: transform; }
-.card { position: relative; flex: 0 0 var(--card-w); aspect-ratio: 16 / 10; border-radius: 12px; }
+.row-viewport { position: relative; flex: 1; display: flex; align-items: center; min-height: 0; }
+/* a native scroller that snaps each card to the middle: follows your finger and trackpad */
+.row {
+  display: flex; align-items: center; gap: var(--gap); width: 100%;
+  overflow-x: auto; overflow-y: hidden; padding: 40px 0;
+  scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.row::-webkit-scrollbar { display: none; }
+/* spacers so the first and last cards can sit in the middle too */
+.row::before, .row::after { content: ""; flex: 0 0 calc(50% - var(--card-w) / 2 - var(--gap)); }
+.card {
+  position: relative; flex: 0 0 var(--card-w); aspect-ratio: 16 / 10; border-radius: 12px;
+  scroll-snap-align: center; scroll-snap-stop: always;
+  transform: scale(0.92); transition: transform var(--t-std) var(--ease);
+}
+.card.active { transform: scale(1.04); }
 .card img {
   width: 100%; height: 100%; object-fit: cover; object-position: top center; border-radius: 12px;
   box-shadow: 0 12px 24px rgba(5, 20, 45, 0.35);
-  filter: brightness(0.78) saturate(0.85);
-  transition: filter var(--t-std) var(--ease);
 }
-.card.active img, .card:hover img { filter: none; }
-.card .ring { position: absolute; inset: -6px; border: 3px solid var(--cloud); border-radius: 18px; pointer-events: none; }
-.card .slot-unused {
-  position: absolute; top: -12px; right: -12px; width: 28px; height: 28px; border-radius: 14px;
-  background: var(--sun); color: var(--sun-ink);
-  font-family: var(--font-mono); font-size: 13px; font-weight: 500;
-  display: grid; place-items: center; box-shadow: 0 2px 0 rgba(90, 65, 0, 0.35);
+/* the selected card gets a white ring, the others are dimmed (cheap: just an overlay's opacity) */
+.card::before {
+  content: ""; position: absolute; inset: -6px; border: 3px solid var(--cloud); border-radius: 18px;
+  opacity: 0; transition: opacity var(--t-quick) var(--ease); pointer-events: none;
 }
+.card.active::before { opacity: 1; }
+.card::after {
+  content: ""; position: absolute; inset: 0; border-radius: 12px; background: rgba(5, 20, 45, 0.32);
+  opacity: 1; transition: opacity var(--t-std) var(--ease); pointer-events: none;
+}
+.card.active::after, .card:hover::after { opacity: 0; }
+.card:not(.active) .open-chip { display: none; }
 
 .hints {
   position: relative; display: flex; align-items: center; gap: 24px; padding: 0 var(--pad) 32px;
@@ -251,7 +269,6 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 .open-chip svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .card.active:hover .open-chip, .card.active:focus-visible .open-chip { opacity: 1; transform: none; }
-@media (hover: none) { .card.active .open-chip { opacity: 1; transform: none; } }
 
 /* ───────────── detail + about pages ───────────── */
 .detail { position: fixed; inset: 0; z-index: 3; overflow-y: auto; }
@@ -305,23 +322,36 @@ a.chip:hover { background: rgba(244, 207, 69, 0.12); }
 .prose h2 { color: var(--text-1); font-weight: 600; margin: 1.6em 0 0.5em; }
 
 @media (max-width: 640px) {
-  :root { --card-w: 74vw; --gap: 24px; --pad: 20px; }
-  .site-header { height: 64px; }
+  :root { --card-w: 72vw; --gap: 12px; --pad: 20px; }
+  .site-header { height: 64px; padding: 0 12px 0 16px; }
   .brand-name { display: none; }
-  .site-links { gap: 20px; }
-  .site-links a, .site-links button { font-size: 14px; }
+  .site-links { gap: 2px; }
+  .site-links a, .site-links button { font-size: 14px; padding: 8px 11px; }
+
+  /* landing: title fits, buttons full width at the bottom, in thumb reach */
   .landing, .library { padding-top: 64px; }
-  .landing-hero { padding-top: 32px; }
-  .hero { padding-top: 16px; min-height: 0; }
-  .hero h1 { font-size: 36px; }
+  .landing-hero { align-self: stretch; padding: 24px var(--pad) 8px; }
+  .wordmark { transform: rotate(-5deg) translateX(-2%); }
+  .wm-big { font-size: min(23vw, 112px); }
+  .wm-small { font-size: min(8.4vw, 40px); }
+  .landing-intro { margin-top: 40px; font-size: 16px; }
+  .landing-actions { margin-top: auto; width: 100%; flex-direction: column; gap: 12px; }
+  .landing-actions .btn { width: 100%; height: 52px; font-size: 16px; border-radius: 14px; }
+  .scroll-cue { margin-bottom: max(16px, env(safe-area-inset-bottom)); }
+
+  /* library: box art first, details below on the grass, one button at the bottom */
+  .library-grass { height: 58%; background: linear-gradient(0deg, rgba(14, 47, 10, 0.86) 0%, rgba(14, 47, 10, 0.6) 55%, rgba(14, 47, 10, 0) 100%); }
+  .library .row-viewport { order: -1; }
+  .row { padding: 28px 0; }
+  .hero { padding: 0 var(--pad) 20px; min-height: 212px; display: flex; flex-direction: column; justify-content: flex-end; }
+  .hero h1 { font-size: 34px; }
   .hero h1 small { font-size: 12px; margin-left: 8px; }
-  .hero-summary { font-size: 15px; margin-top: 12px; }
-  .hero-stack { font-size: 12px; }
-  .hints { flex-wrap: wrap; justify-content: space-between; gap: 16px; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
-  .nav-hint { display: none; }
-  .row-arrow { width: 40px; height: 40px; }
-  .row-arrow.prev { left: 8px; }
-  .row-arrow.next { right: 8px; }
+  .hero-summary { font-size: 15px; margin-top: 10px; }
+  .hero-stack { font-size: 12px; margin-top: 10px; }
+  .hints { gap: 16px; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+  .hints .btn-primary { flex: 1; height: 52px; font-size: 16px; border-radius: 14px; }
+  .dots-count, .nav-hint, .row-arrow, .open-chip { display: none; }
+
   .detail-inner { padding-top: 16px; }
   .step-hint { display: none; }
   .step-nav .btn-icon { width: 40px; height: 40px; }
@@ -331,6 +361,11 @@ a.chip:hover { background: rgba(244, 207, 69, 0.12); }
   .next-project img { width: 96px; }
   .next-title { font-size: 21px; }
   .next-project svg { margin-right: 4px; }
+}
+
+/* phones: skip the slow background drift, it's the heaviest thing to paint */
+@media (max-width: 640px), (hover: none) {
+  .scene-img { animation: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
